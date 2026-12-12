@@ -6,7 +6,6 @@
 use core::cell::RefCell;
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
-use accelerometer::RawAccelerometer;
 use cortex_m::asm;
 use cortex_m::peripheral::syst::SystClkSource;
 use cortex_m::peripheral::NVIC;
@@ -26,7 +25,7 @@ use usb_device::prelude::*;
 use usbd_serial::{SerialPort, USB_CLASS_CDC};
 
 use crate::byot::Byot;
-use crate::compass::Compass;
+use crate::compass::{Compass, CompassError, I2cError};
 use crate::gyro::{GyroError, Gyroscope, GyroscopeChipSelect, SpiError};
 use crate::leds::Leds;
 use crate::sensor_out_buffer::SensorOutBuffer;
@@ -523,7 +522,7 @@ fn handle_mag_temperature_data(compass: &mut Compass, sensor_buffer: &mut Sensor
             )
         }
         Err(err) => {
-            log_i2c_error(err);
+            log_compass_error(err);
         }
     }
 }
@@ -584,7 +583,7 @@ fn handle_magnetometer_data(
             Some(heading as _)
         }
         Err(err) => {
-            log_i2c_error(err);
+            log_compass_error(err);
             None
         }
     }
@@ -639,7 +638,7 @@ fn identify_compass(compass: &mut Compass) {
             defmt::error!("LSM303DLHC sensor identification failed");
         }
         Err(err) => {
-            log_i2c_error(err);
+            log_compass_error(err);
         }
     };
 }
@@ -665,6 +664,13 @@ fn log_i2c_error(err: i2c::Error) {
         i2c::Error::Busy => defmt::warn!("I2C bus busy"),
         i2c::Error::Nack => defmt::error!("I2C NACK"),
         _ => defmt::error!("Unknown I2C error"),
+    }
+}
+
+fn log_compass_error(err: CompassError) {
+    match err {
+        lsm303dlhc_ng::Error::I2c(I2cError(err)) => log_i2c_error(err),
+        err => defmt::error!("Compass error: {}", err),
     }
 }
 
